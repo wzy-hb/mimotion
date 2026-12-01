@@ -274,52 +274,58 @@ if __name__ == "__main__":
     time_bj = get_beijing_time()
     encrypt_support = False
     user_tokens = dict()
-    if os.environ.__contains__("AES_KEY") is True:
-        aes_key = os.environ.get("AES_KEY")
-        if aes_key is not None:
-            aes_key = aes_key.encode('utf-8')
-            if len(aes_key) == 16:
-                encrypt_support = True
+    local_config = {}
+    if "CONFIG" not in os.environ and os.path.isfile(".env"):
+        from dotenv import dotenv_values
+        local_config = dotenv_values(".env")
+
+    aes_key = os.environ.get("AES_KEY", local_config.get("AES_KEY"))
+    if aes_key is not None:
+        aes_key = aes_key.encode('utf-8')
+        encrypt_support = len(aes_key) == 16
         if encrypt_support:
             user_tokens = prepare_user_tokens()
         else:
             print("AES_KEY未设置或者无效 无法使用加密保存功能")
-    if os.environ.__contains__("CONFIG") is False:
-        print("未配置CONFIG变量，无法执行")
-        exit(1)
-    else:
-        # region 初始化参数
-        config = dict()
+    raw_config = os.environ.get("CONFIG", local_config.get("CONFIG"))
+    if raw_config is not None:
         try:
-            config = dict(json.loads(os.environ.get("CONFIG")))
-        except:
+            config = dict(json.loads(raw_config))
+        except (ValueError, TypeError):
             print("CONFIG格式不正确，请检查Secret配置，请严格按照JSON格式：使用双引号包裹字段和值，逗号不能多也不能少")
             traceback.print_exc()
             exit(1)
-        # 创建推送配置对象
-        push_config = push_util.PushConfig(
-            push_plus_token=config.get('PUSH_PLUS_TOKEN'),
-            push_plus_hour=config.get('PUSH_PLUS_HOUR'),
-            push_plus_max=get_int_value_default(config, 'PUSH_PLUS_MAX', 30),
-            push_wechat_webhook_key=config.get('PUSH_WECHAT_WEBHOOK_KEY'),
-            telegram_bot_token=config.get('TELEGRAM_BOT_TOKEN'),
-            telegram_chat_id=config.get('TELEGRAM_CHAT_ID')
-        )
-        sleep_seconds = config.get('SLEEP_GAP')
-        if sleep_seconds is None or sleep_seconds == '':
-            sleep_seconds = 5
-        sleep_seconds = float(sleep_seconds)
-        users = config.get('USER')
-        passwords = config.get('PWD')
-        if users is None or passwords is None:
-            print("未正确配置账号密码，无法执行")
-            exit(1)
-        min_step, max_step = get_min_max_by_time()
-        use_concurrent = config.get('USE_CONCURRENT')
-        if use_concurrent is not None and use_concurrent == 'True':
-            use_concurrent = True
-        else:
-            print(f"多账号执行间隔：{sleep_seconds}")
-            use_concurrent = False
-        # endregion
-        execute()
+    elif local_config.get("USER") and local_config.get("PWD"):
+        config = dict(local_config)
+    else:
+        print("请设置 CONFIG，或在本地 .env 文件中填写 USER 和 PWD。")
+        exit(1)
+
+    # region 初始化参数
+    # 创建推送配置对象
+    push_config = push_util.PushConfig(
+        push_plus_token=config.get('PUSH_PLUS_TOKEN'),
+        push_plus_hour=config.get('PUSH_PLUS_HOUR'),
+        push_plus_max=get_int_value_default(config, 'PUSH_PLUS_MAX', 30),
+        push_wechat_webhook_key=config.get('PUSH_WECHAT_WEBHOOK_KEY'),
+        telegram_bot_token=config.get('TELEGRAM_BOT_TOKEN'),
+        telegram_chat_id=config.get('TELEGRAM_CHAT_ID')
+    )
+    sleep_seconds = config.get('SLEEP_GAP')
+    if sleep_seconds is None or sleep_seconds == '':
+        sleep_seconds = 5
+    sleep_seconds = float(sleep_seconds)
+    users = config.get('USER')
+    passwords = config.get('PWD')
+    if users is None or passwords is None:
+        print("未正确配置账号密码，无法执行")
+        exit(1)
+    min_step, max_step = get_min_max_by_time()
+    use_concurrent = config.get('USE_CONCURRENT')
+    if use_concurrent is not None and use_concurrent == 'True':
+        use_concurrent = True
+    else:
+        print(f"多账号执行间隔：{sleep_seconds}")
+        use_concurrent = False
+    # endregion
+    execute()
